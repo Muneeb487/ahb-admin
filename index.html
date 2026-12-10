@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="ur" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#16204a">
+<meta name="robots" content="noindex,nofollow">
+<title>AH Khata — Admin</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  :root{--navy:#16204a;--gold:#e7b04a;--bg:#eceef6;--ink:#19213f;--muted:#5a6384}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Naskh Arabic",sans-serif}
+  .bar{background:var(--navy);color:#fff;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;padding-top:max(10px,env(safe-area-inset-top))}
+  .bar b{font-size:16px}.bar small{opacity:.75;font-size:12px;display:block}
+  .bar button{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.4);border-radius:6px;padding:5px 10px;font-size:13px;cursor:pointer}
+  #net{font-size:12px;padding:3px 8px;border-radius:99px;background:#0d7a4e;color:#fff;white-space:nowrap}
+  #net.off{background:#b5521a}
+  main{max-width:1180px;margin:0 auto;padding:12px 8px 40px}
+  .card{background:#fbfbff;border:1px solid #c6cde6;border-top:4px solid var(--gold);border-radius:8px;max-width:420px;margin:30px auto;padding:20px}
+  .card h1{font-size:20px;margin:0 0 6px}.card p{color:var(--muted);font-size:14px;line-height:1.6;margin:6px 0}
+  .card label{display:block;font-weight:600;font-size:14px;margin-top:12px}
+  .card input{width:100%;padding:10px;border:1px solid #c6cde6;border-radius:6px;font-size:16px;margin-top:4px;direction:ltr;text-align:left}
+  .btn{display:block;width:100%;margin-top:16px;padding:11px;border:0;border-radius:6px;background:var(--navy);color:#fff;font-size:16px;font-weight:700;cursor:pointer}
+  .btn.ghost{background:#fff;color:var(--navy);border:1px solid var(--navy)}
+  .err{color:#c0392b;font-size:14px;min-height:1.2em}
+  #install{display:none}
+  .hidden{display:none!important}
+</style>
+</head>
+<body>
+<div class="bar">
+  <div><b>AH &amp; Brothers — کھاتہ</b><small id="who">ایڈمن ایپ</small></div>
+  <div style="display:flex;gap:8px;align-items:center">
+    <span id="net">آن لائن</span>
+    <button id="install">📲 انسٹال</button>
+    <button id="out" class="hidden">سائن آؤٹ</button>
+  </div>
+</div>
+<main id="main"><div class="card"><p>ایپ کھل رہی ہے…</p></div></main>
+
+<script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-firestore-compat.js"></script>
+<script src="khata.js"></script>
+<script>
+(function(){
+  var main=document.getElementById('main');
+  function $(id){return document.getElementById(id)}
+  function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+  var tt;function toast(t){var n=$('who');n.textContent=t;clearTimeout(tt);tt=setTimeout(function(){n.textContent=user?user.email:'ایڈمن ایپ'},3500)}
+
+  /* online / offline pill */
+  function net(){var n=$('net');if(navigator.onLine){n.textContent='آن لائن';n.className=''}else{n.textContent='آف لائن';n.className='off'}}
+  window.addEventListener('online',net);window.addEventListener('offline',net);net();
+
+  /* install button (Android Chrome) */
+  var deferred=null;
+  window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();deferred=e;$('install').style.display='inline-block'});
+  $('install').onclick=function(){if(deferred){deferred.prompt();deferred=null;$('install').style.display='none'}};
+
+  /* service worker: makes the app open without internet */
+  if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(function(e){console.warn('sw',e)})}
+
+  /* Firebase config: arrives once from the admin dashboard link (#cfg=...), then kept on this device */
+  var cfg=null;
+  try{
+    var m=location.hash.match(/cfg=([^&]+)/);
+    if(m){var j=JSON.parse(decodeURIComponent(escape(atob(decodeURIComponent(m[1])))));if(j&&j.apiKey&&j.projectId){localStorage.setItem('ahb_cfg',JSON.stringify(j))}history.replaceState(null,'',location.pathname)}
+    cfg=JSON.parse(localStorage.getItem('ahb_cfg')||'null');
+  }catch(e){cfg=null}
+  if(!cfg){
+    main.innerHTML='<div class="card"><h1>پہلی بار سیٹ اپ</h1><p>یہ ایپ پہلی بار ویب سائٹ کے ایڈمن ڈیش بورڈ سے کھولیں:</p><p><b>ah-and-brothers.blogspot.com</b> → Admin → <b>📲 Offline App</b> → "ایپ کھولیں"</p><p>اس کے بعد یہ ایپ اسی فون میں بغیر نیٹ کے بھی کھلے گی۔</p></div>';
+    return;
+  }
+
+  firebase.initializeApp(cfg);
+  var auth=firebase.auth(),db=firebase.firestore();
+  db.enablePersistence({synchronizeTabs:true}).catch(function(e){console.warn('offline cache',e&&e.code)});
+  var user=null,shown=false;
+
+  $('out').onclick=function(){
+    if(!navigator.onLine){toast('آف لائن ہیں — پہلے نیٹ آن کریں تاکہ ڈیٹا سنک ہو جائے');return}
+    db.waitForPendingWrites().catch(function(){}).then(function(){return auth.signOut()}).then(function(){
+      return db.terminate().then(function(){return db.clearPersistence()}).catch(function(){})
+    }).then(function(){location.reload()});
+  };
+
+  function loginView(){
+    $('out').classList.add('hidden');
+    main.innerHTML='<div class="card"><h1>ایڈمن لاگ اِن</h1><p>وہی ای میل اور پاس ورڈ جو ویب سائٹ کے ایڈمن کے لیے ہے۔ پہلی بار لاگ اِن کے لیے نیٹ ضروری ہے۔</p>'
+      +'<form id="lf"><label>ای میل<input id="le" type="email" autocomplete="username" required></label>'
+      +'<label>پاس ورڈ<input id="lp" type="password" autocomplete="current-password" required></label>'
+      +'<p class="err" id="lerr"></p><button class="btn" type="submit">لاگ اِن</button></form>'
+      +'<button class="btn ghost" id="lg">Google سے لاگ اِن</button></div>';
+    $('lf').onsubmit=function(ev){ev.preventDefault();$('lerr').textContent='';
+      if(!navigator.onLine){$('lerr').textContent='لاگ اِن کے لیے نیٹ چاہیے۔';return}
+      auth.signInWithEmailAndPassword($('le').value.trim(),$('lp').value).catch(function(e){$('lerr').textContent=msg(e)})};
+    $('lg').onclick=function(){if(!navigator.onLine){$('lerr').textContent='لاگ اِن کے لیے نیٹ چاہیے۔';return}
+      auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(function(e){$('lerr').textContent=msg(e)})};
+  }
+  function msg(e){var c=(e&&e.code)||'';
+    if(/wrong-password|invalid-credential|user-not-found|invalid-login/.test(c))return 'ای میل یا پاس ورڈ غلط ہے۔';
+    if(/too-many/.test(c))return 'بہت زیادہ کوششیں — تھوڑی دیر بعد دوبارہ کریں۔';
+    if(/unauthorized-domain/.test(c))return 'یہ ایپ کا پتہ Firebase میں ابھی منظور نہیں (authorized domain)۔';
+    if(/network/.test(c))return 'نیٹ کا مسئلہ — دوبارہ کوشش کریں۔';
+    return (e&&e.message)||'لاگ اِن نہیں ہو سکا';}
+
+  function appView(){
+    $('out').classList.remove('hidden');$('who').textContent=user.email||'';
+    main.innerHTML='';
+    if(!window.AHBKhata){main.innerHTML='<div class="card"><p>کھاتہ ماڈیول لوڈ نہیں ہوا۔ ایپ دوبارہ کھولیں۔</p></div>';return}
+    AHBKhata.render(main,{db:db,firebase:firebase,toast:toast,user:user,view:localStorage.getItem('ahb_view')||''});
+    setTimeout(function(){
+      var h=document.getElementById('khataHost');
+      if(h&&h.shadowRoot)h.shadowRoot.addEventListener('click',function(ev){var t=ev.target.closest&&ev.target.closest('[data-a="tab"]');if(t)try{localStorage.setItem('ahb_view',t.getAttribute('data-v'))}catch(x){}});
+      var p=h&&h.querySelector('p');if(p&&/permission|اجازت|Missing/i.test(p.textContent))p.textContent='یہ اکاؤنٹ ایڈمن نہیں ہے یا اجازت نہیں ملی۔';
+    },4000);
+  }
+
+  auth.onAuthStateChanged(function(u){
+    user=u;
+    if(u){if(!shown){shown=true;appView()}}
+    else{shown=false;loginView()}
+  });
+})();
+</script>
+</body>
+</html>
