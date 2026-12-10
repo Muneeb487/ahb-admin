@@ -115,10 +115,15 @@
     AHBKhata.render(main,{db:db,firebase:firebase,toast:toast,user:user,view:localStorage.getItem('ahb_view')||''});
     setTimeout(function(){
       var h=document.getElementById('khataHost');
-      if(h&&h.shadowRoot)h.shadowRoot.addEventListener('click',function(ev){var t=ev.target.closest&&ev.target.closest('[data-a="tab"]');if(t)try{localStorage.setItem('ahb_view',t.getAttribute('data-v'))}catch(x){}});
-      var p=h&&h.querySelector('p');if(p&&/permission|اجازت|Missing/i.test(p.textContent))p.textContent='یہ اکاؤنٹ ایڈمن نہیں ہے یا اجازت نہیں ملی۔';
-    },4000);
+      var p=h&&h.querySelector('p');if(p&&/permission|Missing/i.test(p.textContent))p.textContent='یہ اکاؤنٹ ایڈمن نہیں ہے یا اجازت نہیں ملی۔';
+    },6000);
   }
+
+  /* remember the last tab (dashboard, khate, roznamcha, zaati khata) */
+  document.addEventListener('click',function(ev){
+    var path=ev.composedPath?ev.composedPath():[];
+    for(var i=0;i<path.length;i++){var el=path[i];if(el&&el.getAttribute&&el.getAttribute('data-a')==='tab'){try{localStorage.setItem('ahb_view',el.getAttribute('data-v'))}catch(x){}break}}
+  },true);
 
   auth.onAuthStateChanged(function(u){
     user=u;
