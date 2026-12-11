@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#16204a">
+<meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests">
 <meta name="robots" content="noindex,nofollow">
 <title>AH Khata — Admin</title>
 <link rel="manifest" href="manifest.json">
@@ -65,11 +66,15 @@
   if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(function(e){console.warn('sw',e)})}
 
   /* Firebase config: arrives once from the admin dashboard link (#cfg=...), then kept on this device */
-  var cfg=null;
+  var PROJECT='fit-true-3870a',cfg=null;
   try{
     var m=location.hash.match(/cfg=([^&]+)/);
-    if(m){var j=JSON.parse(decodeURIComponent(escape(atob(decodeURIComponent(m[1])))));if(j&&j.apiKey&&j.projectId){localStorage.setItem('ahb_cfg',JSON.stringify(j))}history.replaceState(null,'',location.pathname)}
+    if(m){var j=JSON.parse(decodeURIComponent(escape(atob(decodeURIComponent(m[1])))));
+      /* accept ONLY this store's Firebase project, so a crafted link cannot point the app at another project */
+      if(j&&typeof j.apiKey==='string'&&j.projectId===PROJECT&&j.authDomain===PROJECT+'.firebaseapp.com'){var clean={apiKey:j.apiKey,authDomain:j.authDomain,projectId:j.projectId,appId:String(j.appId||''),messagingSenderId:String(j.messagingSenderId||'')};localStorage.setItem('ahb_cfg',JSON.stringify(clean))}
+      history.replaceState(null,'',location.pathname)}
     cfg=JSON.parse(localStorage.getItem('ahb_cfg')||'null');
+    if(cfg&&(cfg.projectId!==PROJECT||cfg.authDomain!==PROJECT+'.firebaseapp.com')){localStorage.removeItem('ahb_cfg');cfg=null}
   }catch(e){cfg=null}
   if(!cfg){
     main.innerHTML='<div class="card"><h1>پہلی بار سیٹ اپ</h1><p>یہ ایپ پہلی بار ویب سائٹ کے ایڈمن ڈیش بورڈ سے کھولیں:</p><p><b>ah-and-brothers.blogspot.com</b> → Admin → <b>📲 Offline App</b> → "ایپ کھولیں"</p><p>اس کے بعد یہ ایپ اسی فون میں بغیر نیٹ کے بھی کھلے گی۔</p></div>';
