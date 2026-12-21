@@ -1,5 +1,5 @@
 /* AH Khata admin app — offline shell. Bump VERSION when files change. */
-var VERSION = 'ahk-v4';
+var VERSION = 'ahk-v5';
 var SHELL = [
   './', 'index.html', 'khata.js', 'manifest.json', 'icon-192.png', 'icon-512.png',
   'https://www.gstatic.com/firebasejs/10.14.0/firebase-app-compat.js',
@@ -13,7 +13,7 @@ self.addEventListener('install', function (e) {
 
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (keys) {
-    return Promise.all(keys.filter(function (k) { return k !== VERSION; }).map(function (k) { return caches.delete(k); }));
+    return Promise.all(keys.filter(function (k) { return k !== VERSION && k !== 'ahk-ocr'; }).map(function (k) { return caches.delete(k); }));
   }).then(function () { return self.clients.claim(); }));
 });
 
@@ -23,6 +23,18 @@ self.addEventListener('fetch', function (e) {
   var url = new URL(req.url);
   var mine = url.origin === self.location.origin;
   var sdk = url.origin === 'https://www.gstatic.com' && url.pathname.indexOf('/firebasejs/') === 0;
+  // Photo-to-entry (OCR) engine files: cached on first use, then served offline.
+  if (url.origin === 'https://cdn.jsdelivr.net' && /^\/npm\/(tesseract\.js@|tesseract\.js-core@|@tesseract\.js-data\/)/.test(url.pathname)) {
+    e.respondWith(caches.open('ahk-ocr').then(function (c) {
+      return c.match(req).then(function (hit) {
+        return hit || fetch(req).then(function (res) {
+          if (res && (res.ok || res.type === 'opaque')) c.put(req, res.clone());
+          return res;
+        });
+      });
+    }));
+    return;
+  }
   if (!mine && !sdk) return; // Firestore / Auth traffic goes straight to the network
 
   // Serve from cache at once (works offline); refresh the cache in the background when online.
