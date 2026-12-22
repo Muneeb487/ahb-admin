@@ -1,5 +1,5 @@
 /* AH Khata admin app — offline shell. Bump VERSION when files change. */
-var VERSION = 'ahk-v5';
+var VERSION = 'ahk-v6';
 var SHELL = [
   './', 'index.html', 'khata.js', 'manifest.json', 'icon-192.png', 'icon-512.png',
   'https://www.gstatic.com/firebasejs/10.14.0/firebase-app-compat.js',
